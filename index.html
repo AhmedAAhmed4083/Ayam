@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ayam</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Ayam">
+<meta name="theme-color" content="#f5f5f5">
+<meta name="claude:search" content="Ayam is a day counter app prototype. It counts days automatically from a start date, lets you subtract days or reset to zero, and keeps a dated history. It has a minimal design in Yale blue, sage, olive and coffee on white smoke, with a very large day count, an English and Arabic logo and bottom sheets.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light;--bg:#f5f5f5;--ink:#2b4162;--mute:#704e2e;--soft:#70917633;--line:#79745c4d;--main:#2b4162;--on:#f5f5f5;--a:#2b4162;--b:#704e2e;--red:#704e2e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:430px;margin:auto;padding:20px 24px 32px}
+.logo{margin:0;display:flex;gap:10px;font-size:30px;font-weight:800}
+.logo span:first-child{color:var(--a)}
+.logo span:last-child{color:var(--b)}
+#n{display:block;font-size:min(180px,44vw);font-weight:700;line-height:1;letter-spacing:-.04em;margin-top:56px}
+.big{font-size:24px;color:#79745c;margin-bottom:40px}
+.logo{padding-bottom:12px;border-bottom:4px solid #709176}
+.row,li{display:flex;justify-content:space-between;gap:12px;padding:15px 0;border-top:1px solid var(--line)}
+button,input{font:inherit;color:inherit;border:0;border-radius:16px;min-height:54px}
+button{background:var(--soft);font-weight:600;cursor:pointer;padding:0 16px}
+button:disabled{opacity:.4}
+:focus-visible{outline:3px solid var(--b)}
+.wide{display:block;width:100%;margin-top:12px}
+.p{background:var(--main);color:var(--on)}
+.red{color:var(--red)}
+.link{background:none;min-height:44px;padding:0;color:var(--main)}
+.mute{color:var(--mute);font-size:15px}
+h2{font-size:20px;margin:28px 0 8px}
+ul{list-style:none;margin:0;padding:0}
+li b{white-space:nowrap}
+input{background:var(--soft);width:100%;min-width:0;padding:0 12px;margin:8px 0}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);width:100%;max-width:430px;margin:auto auto 0;border-radius:24px 24px 0 0;padding:20px 24px calc(20px + env(safe-area-inset-bottom,0px))}
+dialog::backdrop{background:#0008}
+.chips{display:flex;gap:8px;margin-top:12px}
+.chips button{flex:1;padding:0}
+.chips button[aria-pressed=true]{background:var(--main);color:var(--on)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1 class="logo"><span>Ayam</span><span lang="ar" dir="rtl">أيام</span></h1>
+<section id="home">
+<div id="demo" class="mute">Sample data. <button class="link" id="fresh">Start fresh</button></div>
+<div aria-live="polite"><span id="n"></span><div class="big" id="since"></div></div>
+<div class="row"><span>Next goal</span><b id="next"></b></div><div class="row"><span>Best count</span><b id="best"></b></div><div class="row"><span>Subtracted</span><b id="sub"></b></div><div class="row"><span>Days passed</span><b id="el"></b></div>
+<button class="p wide" id="open">Subtract days</button>
+<button class="wide" id="qh">History and reset</button>
+<button class="link wide" id="undo">Undo last change</button>
+</section>
+<section id="hist" hidden>
+<button class="link" id="back">‹ Back</button>
+<h2>Past counts</h2><ul id="runs"></ul>
+<h2>Activity</h2><ul id="log"></ul>
+<h2><label for="start">Start date</label></h2><input type="date" id="start">
+<button class="wide red" id="reset">Reset to zero</button>
+</section>
+</main>
+<dialog id="sheet" aria-label="Subtract days"><strong>Subtract days</strong>
+<div class="chips" id="chips"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="7">7</button></div>
+<input type="number" id="amt" min="1" inputmode="numeric" aria-label="Number of days">
+<input id="note" placeholder="Reason (optional)" aria-label="Reason">
+<button class="p wide" id="take">Subtract</button><button class="wide" id="no">Cancel</button></dialog>
+<dialog id="confirm" aria-label="Reset"><strong>Reset to zero?</strong><p class="mute">Your current count is saved in History, and counting starts again today.</p><button class="wide red" id="yes">Reset</button><button class="wide" id="keep">Cancel</button></dialog>
+<script>
+const $=id=>document.getElementById(id), KEY='ayam-v1';
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+const between=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const nice=s=>new Date(s+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const sample=()=>({demo:true,start:ago(45),off:3,runs:[{start:ago(76),end:ago(45),days:29}],log:[{date:ago(8),text:'Subtracted 1 day',count:36},{date:ago(20),text:'Subtracted 2 days',count:23},{date:ago(45),text:'Reset to zero',count:0}]});
+let s,prev=null,amt;
+try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!s)s={start:iso(new Date()),off:0,runs:[],log:[]};
+save();
+const elapsed=()=>Math.max(0,between(s.start,iso(new Date())));
+const count=()=>Math.max(0,elapsed()-s.off);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+function change(fn){prev=JSON.stringify(s);fn();save();draw()}
+const add=text=>s.log.unshift({date:iso(new Date()),text,count:count()});
+function list(el,rows,empty){
+  el.textContent='';
+  if(!rows.length){el.innerHTML='<li class="mute"></li>';el.firstChild.textContent=empty;return}
+  rows.forEach(([a,b,c])=>{const li=document.createElement('li'),l=document.createElement('span'),m=document.createElement('div'),r=document.createElement('b');l.textContent=a;m.textContent=b;m.className='mute';l.append(m);r.textContent=c;li.append(l,r);el.append(li)});
+}
+function draw(){
+  const c=count(),goal=[7,30,50,100,200,365].find(g=>g>c)||(Math.floor(c/365)+1)*365;
+  
+  $('demo').hidden=!s.demo;
+  $('n').textContent=c;
+  $('since').textContent=(c===1?'day':'days')+' since '+nice(s.start);
+  $('next').textContent=goal+(goal===1?' day':' days');
+  
+  $('el').textContent=elapsed();$('sub').textContent=s.off;
+  $('best').textContent=Math.max(c,...s.runs.map(r=>r.days));
+  $('start').value=s.start;$('start').max=iso(new Date());
+  $('open').disabled=!c;$('undo').hidden=!prev;
+  list($('runs'),s.runs.map(r=>[nice(r.start),'to '+nice(r.end),r.days+' days']),'Reset the count and it will be saved here.');
+  list($('log'),s.log.map(e=>[e.text,nice(e.date),e.count]),'Your changes will appear here.');
+}
+const pick=v=>{$('amt').value=v;document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.n==v))};
+$('open').onclick=()=>{pick(1);$('note').value='';$('sheet').showModal()};
+$('chips').onclick=e=>{if(e.target.dataset.n)pick(e.target.dataset.n)};
+$('amt').oninput=e=>pick(e.target.value);
+$('no').onclick=()=>$('sheet').close();
+$('take').onclick=()=>{const k=Math.min(Math.floor(+$('amt').value),count()),why=$('note').value.trim();if(!(k>0))return;change(()=>{s.off+=k;add('Subtracted '+k+(k===1?' day':' days')+(why?': '+why:''))});$('sheet').close()};
+$('undo').onclick=()=>{s=JSON.parse(prev);prev=null;save();draw()};
+$('start').onchange=e=>{const v=e.target.value;if(v&&v<=iso(new Date()))change(()=>{s.start=v;s.off=0;add('Start date set to '+nice(v))});else draw()};
+$('reset').onclick=()=>$('confirm').showModal();
+const show=v=>{$('home').hidden=v!=='home';$('hist').hidden=v!=='hist';scrollTo(0,0)};
+$('qh').onclick=()=>show('hist');
+$('back').onclick=()=>show('home');
+$('keep').onclick=()=>$('confirm').close();
+$('yes').onclick=()=>{change(()=>{s.runs.unshift({start:s.start,end:iso(new Date()),days:count()});s.start=iso(new Date());s.off=0;add('Reset to zero')});$('confirm').close();show('home')};
+$('fresh').onclick=()=>{s={start:iso(new Date()),off:0,runs:[],log:[]};prev=null;save();draw()};
+document.addEventListener('visibilitychange',draw);
+setInterval(draw,60000);
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
